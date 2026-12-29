@@ -405,6 +405,28 @@ class ModuleRefreshTransactionsIntegrationTest extends ServerApplicationTests {
     }
 
     @Test
+    void aVersionThatIsAPathIntoAnotherModuleDeletesNothing() throws Exception {
+        Module victim = seed(null);
+        Path archive = storeArchive(victim, "0.9.0");
+        Module module = seed(null);
+        // Anyone who manages the versions of a module can create such a row. No tag matches it.
+        seedVersion(module, "../../../" + victim.getOrganization().getName() + "/" + victim.getName() + "/"
+                + victim.getProvider() + "/0.9.0", null);
+
+        pauseScheduler();
+        try {
+            refresh(module, canonical("v1.0.0"), refs("v1.0.0"));
+            assertThat(storageJobs(module)).isEmpty();
+        } finally {
+            resumeScheduler();
+        }
+
+        assertThat(moduleVersionRepository.findAllByModuleId(module.getId())).extracting(ModuleVersion::getVersion)
+                .containsExactly("1.0.0");
+        assertThat(archive).exists();
+    }
+
+    @Test
     void aRolledBackRefreshDeletesNoArchive() throws Exception {
         Module module = seed(null);
         seedVersion(module, "1.0.0", "v1.0.0");

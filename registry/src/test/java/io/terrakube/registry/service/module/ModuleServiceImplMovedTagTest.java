@@ -306,6 +306,21 @@ class ModuleServiceImplMovedTagTest {
         assertThatThrownBy(() -> second.request(MODULE + "download")).hasStackTraceContaining("Failed to clone tag v1.0.0");
     }
 
+    @Test
+    void aDeprecatedVersionKeepsItsEarlierArchiveWhenStorageCannotTakeANewOne() throws Exception {
+        refresh(commitAndTag("old"));
+        assertThat(first.download()).isEqualTo("old");
+        Files.move(archives().get(0), moduleDirectory().resolve("1.0.0/module.zip"));
+        // A file where the folder of the new archives would be.
+        FileUtils.deleteDirectory(moduleDirectory().resolve("1.0.0").resolve(row).toFile());
+        Files.writeString(moduleDirectory().resolve("1.0.0").resolve(row), "");
+
+        assertThat(second.request(MODULE + "download").getStatus()).isEqualTo(503);
+        status = "deprecated";
+        second.versionCacheExpires();
+        assertThat(second.download()).isEqualTo("old");
+    }
+
     /** What the API commits after it read the tag; null when the tag is gone. The cleanup job runs later. */
     private synchronized Runnable refresh(String newCommit) {
         String outdated = newCommit == null ? ModuleArchivePath.ofVersion("1.0.0", row)

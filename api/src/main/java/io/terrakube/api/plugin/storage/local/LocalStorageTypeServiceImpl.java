@@ -18,6 +18,7 @@ import io.terrakube.api.plugin.storage.model.ByteRange;
 import io.terrakube.api.plugin.storage.model.PresignedUrl;
 import io.terrakube.api.plugin.storage.model.StepOutputPart;
 import io.terrakube.api.plugin.storage.model.StepOutputStream;
+import io.terrakube.common.storage.ModuleArchivePath;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -32,6 +33,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Slf4j
 @AllArgsConstructor
@@ -341,8 +343,15 @@ public class LocalStorageTypeServiceImpl implements StorageTypeService {
     public void deleteModuleVersionStorage(String organizationName, String moduleName, String providerName, String version,
             String archives) {
         String modulePath = String.format("modules/%s/%s/%s/", organizationName, moduleName, providerName);
+        if (!Stream.of(organizationName, moduleName, providerName).allMatch(ModuleArchivePath::isName)) {
+            throw new IllegalArgumentException("Not a module folder: " + modulePath);
+        }
+        Path module = registryPath(modulePath);
         Path folder = registryPath(modulePath + archives);
         Path archive = registryPath(modulePath + version + "/module.zip");
+        if (!folder.startsWith(module) || folder.equals(module) || !archive.startsWith(module)) {
+            throw new IllegalArgumentException("Version " + version + " escapes the folder of module " + modulePath);
+        }
         storageRetryMetrics.withRetry("local", "delete", () -> {
             // Does nothing when the folder is missing.
             FileUtils.deleteDirectory(folder.toFile());

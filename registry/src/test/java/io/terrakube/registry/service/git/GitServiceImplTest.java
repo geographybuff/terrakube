@@ -1,6 +1,9 @@
 package io.terrakube.registry.service.git;
 
+import java.io.IOException;
+import org.mockito.MockedStatic;
 import io.terrakube.registry.plugin.storage.StorageUnavailableException;
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;
@@ -24,9 +27,11 @@ import java.util.zip.ZipFile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
@@ -133,6 +138,19 @@ class GitServiceImplTest {
                 repository.toUri().toString(), "1.0.0", "v1.0.0", "PUBLIC", null, null, null, null, commit, "1.0.0"),
                 handled::add);
         return handled.size() == 1;
+    }
+
+    @Test
+    void aFileThatVanishesWhileTheGitMetadataIsDeletedIsNoError() throws Exception {
+        Path metadata = Files.createDirectories(tempDir.resolve("clone/.git"));
+        Files.writeString(metadata.resolve("HEAD"), "ref");
+        try (MockedStatic<FileUtils> fileUtils = mockStatic(FileUtils.class, CALLS_REAL_METHODS)) {
+            fileUtils.when(() -> FileUtils.deleteDirectory(any())).thenThrow(new IOException("gc.log.lock is gone"))
+                    .thenCallRealMethod();
+
+            new GitServiceImpl(mock(ServerKeyDatabase.class)).deleteGitMetadata(tempDir.resolve("clone").toFile());
+        }
+        assertThat(metadata).doesNotExist();
     }
 
     @Test

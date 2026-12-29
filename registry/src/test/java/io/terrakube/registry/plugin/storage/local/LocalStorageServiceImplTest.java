@@ -65,6 +65,34 @@ class LocalStorageServiceImplTest {
     }
 
     @Test
+    void anArchiveThatCannotBeStoredIsAnErrorUnlessAnotherReplicaStoredIt() throws IOException {
+        GitService gitService = mock(GitService.class);
+        LocalStorageServiceImpl localStorageService = LocalStorageServiceImpl.builder()
+                .gitService(gitService).registryHostname("https://registry.terrakube.io").build();
+        Path archive = tempDir.resolve(".terraform-spring-boot/local/modules/org/module/local/1.0.0/module.zip");
+        ModuleVersionDownload download = new ModuleVersionDownload("source", "1.0.0", "v1.0.0", "vcsType",
+                "vcsConn", "token", "tag", "folder");
+
+        try (MockedStatic<FileUtils> fileUtils = Mockito.mockStatic(FileUtils.class, CALLS_REAL_METHODS)) {
+            fileUtils.when(FileUtils::getUserDirectoryPath).thenReturn(tempDir.toString());
+
+            doThrow(new IOException("disk full")).when(gitService).withModuleZip(any(), any());
+            assertThrows(StorageUnavailableException.class,
+                    () -> localStorageService.searchModule("org", "module", "local", download));
+
+            doAnswer(invocation -> {
+                java.nio.file.Files.writeString(archive, "other replica");
+                Path zip = java.nio.file.Files.writeString(tempDir.resolve("own.zip"), "own");
+                invocation.<GitService.ModuleZipHandler>getArgument(1).accept(zip.toFile());
+                return null;
+            }).when(gitService).withModuleZip(any(), any());
+            assertEquals("https://registry.terrakube.io/terraform/modules/v1/download/org/module/local/1.0.0/module.zip",
+                    localStorageService.searchModule("org", "module", "local", download));
+        }
+        assertEquals("other replica", java.nio.file.Files.readString(archive));
+    }
+
+    @Test
     void shouldDownloadModule() throws IOException {
         GitService gitService = mock(GitService.class);
         String registryHostname = "https://registry.terrakube.io";

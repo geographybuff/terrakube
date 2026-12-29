@@ -156,7 +156,20 @@ public class GitServiceImpl implements GitService {
 
     // Git metadata is never part of the module, and is most of the archive size
     void deleteGitMetadata(File gitCloneRoot) throws IOException {
-        FileUtils.deleteDirectory(new File(gitCloneRoot, ".git"));
+        File gitDirectory = new File(gitCloneRoot, ".git");
+        // JGit's automatic gc can still remove its lock file in the background after the clone. A file that vanishes
+        // while the directory is deleted is reported as an error, although the next attempt succeeds.
+        for (int attempt = 1; ; attempt++) {
+            try {
+                FileUtils.deleteDirectory(gitDirectory);
+                return;
+            } catch (IOException e) {
+                if (attempt == 3) {
+                    throw e;
+                }
+                log.debug("Deleting {} again: {}", gitDirectory, e.getMessage());
+            }
+        }
     }
 
     private static void rejectSymbolicLinks(Path root) throws IOException {

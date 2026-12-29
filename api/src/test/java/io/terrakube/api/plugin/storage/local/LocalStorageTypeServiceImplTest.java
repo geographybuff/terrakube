@@ -233,6 +233,26 @@ class LocalStorageTypeServiceImplTest {
     }
 
     @Test
+    void deleteModuleVersionStorageStaysInsideTheModule() throws IOException {
+        try (MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class, CALLS_REAL_METHODS)) {
+            mockedFileUtils.when(FileUtils::getUserDirectoryPath).thenReturn(tempDir.toString());
+            Path victim = tempDir.resolve(".terraform-spring-boot/local/modules/victim/mod/aws/0.9.0/module.zip");
+            Files.createDirectories(victim.getParent());
+            Files.writeString(victim, "zip");
+            String version = "../../../victim/mod/aws/0.9.0";
+
+            assertThrows(IllegalArgumentException.class, () -> localStorageTypeService.deleteModuleVersionStorage(
+                    "org", "mod", "prov", version, "1.0.0/row"));
+            assertThrows(IllegalArgumentException.class, () -> localStorageTypeService.deleteModuleVersionStorage(
+                    "org", "mod", "prov", "1.0.0", version));
+            assertThrows(IllegalArgumentException.class, () -> localStorageTypeService.deleteModuleVersionStorage(
+                    "org", "a/b", "prov", "1.0.0", "1.0.0/row"));
+
+            assertTrue(Files.exists(victim));
+        }
+    }
+
+    @Test
     void testMigrateToOrganization() throws IOException {
         try (MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class)) {
             mockedFileUtils.when(FileUtils::getUserDirectoryPath).thenReturn(tempDir.toString());
